@@ -1,0 +1,52 @@
+
+name: Build Windows app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download FFmpeg
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-unpacked
+          $ffmpeg = Get-ChildItem ffmpeg-unpacked -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          $bin = Split-Path $ffmpeg.FullName
+          New-Item -ItemType Directory -Force -Path bundle\ffmpeg | Out-Null
+          Copy-Item (Join-Path $bin '*') bundle\ffmpeg\ -Recurse -Force
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pyinstaller
+
+      - name: Build EXE
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name MediaConverter --add-data "bundle/ffmpeg;ffmpeg" media_converter.py
+
+      - name: Prepare download
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item dist\MediaConverter.exe release\MediaConverter.exe
+          Copy-Item LICENSE.txt release\LICENSE.txt
+
+      - name: Upload finished app
+        uses: actions/upload-artifact@v4
+        with:
+          name: MediaConverter-Windows11-x64
+          path: release\*
+          if-no-files-found: error
